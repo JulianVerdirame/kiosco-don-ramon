@@ -1,4 +1,3 @@
-
 import { useState } from 'react';
 import '../../../styles/inventory/inventory.css';
 import '../../../styles/inventory/ProductImage.css';
