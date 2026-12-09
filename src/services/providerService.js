@@ -1,71 +1,70 @@
-import providersData from '../data/providers.json';
-import { getProductsRaw } from './productService';
 
+const API_URL = 'http://localhost:3000/api/providers';
 
-let providers = providersData.map((p) => ({ ...p }));
+async function request(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
 
-const nextId = () => providers.reduce((max, p) => Math.max(max, p.id), 0) + 1;
+  const result = await response.json();
 
-function validate(data, currentId = null) {
-  //Se limpian los tres. Solo el email se pasa a minúsculas, porque es el que se va a comparar para detectar repetidos.
-  const name = String(data.name ?? '').trim();
-  const phone = String(data.phone ?? '').trim();
-  const email = String(data.email ?? '').trim().toLowerCase();
-  if (!name) throw new Error('El nombre es obligatorio');
-  if (!phone) throw new Error('El teléfono es obligatorio');
-  //Los ^ y $ indican que toda la cadena debe cumplir la condición, no solo una parte.
-  if (!/^[0-9+\-\s]{6,20}$/.test(phone)) throw new Error('El teléfono solo puede tener números, espacios, + o -');
-  if (!email) throw new Error('El email es obligatorio');
-  //El patrón es muy simple, solo verifica que haya un @ y un punto. No es perfecto, pero sirve para detectar errores obvios.
-  if (!/^\S+@\S+\.\S+$/.test(email)) throw new Error('El email no es válido');
-  if (providers.some((p) => p.id !== currentId && p.email.toLowerCase() === email)) {
-    throw new Error('Ya existe un proveedor con ese email');
+  if (!response.ok) {
+    throw new Error(
+      result.message || 'Ocurrió un error al comunicarse con el servidor'
+    );
   }
-  return { name, phone, email };
+
+  return result;
 }
 
-
-//Devuelven copias. Si un componente modificara el resultado, no estaría tocando los datos reales y no se saltearía las validaciones.
-//getProviderById devuelve null si no existe, y usa Number(id) porque a veces el id llega como texto (por ejemplo, de un <select>).
-export const getProviders = () => providers.map((p) => ({ ...p }));
-
-export const getProviderById = (id) => {
-  const p = providers.find((x) => x.id === Number(id));
-  return p ? { ...p } : null;
-};
-
-
-
-//Primero valida, después arma la categoría con su id y la agrega. [...proveedores, nuevo] crea una lista nueva en vez de modificar la anterior.
-export function createProvider(data) {
-  const clean = validate(data);
-  const nuevo = { id: nextId(), ...clean };
-  providers = [...providers, nuevo];
-  return { ...nuevo };
+export async function getProviders() {
+  const result = await request(API_URL);
+  return result.data;
 }
 
-
-//Primero recorre la lista buscando el proveedor con ese id. Si no existe, corta con error. Después valida los datos y arma el proveedor actualizado. Por último reemplaza la categoría vieja por la nueva en la lista.
-export function updateProvider(id, data) {
-  const current = providers.find((p) => p.id === Number(id));
-  if (!current) throw new Error('El proveedor no existe');
-  const clean = validate(data, current.id);
-  const updated = { ...current, ...clean };
-  providers = providers.map((p) => (p.id === current.id ? updated : p));
-  return { ...updated };
+export async function getProviderById(id) {
+  const result = await request(`${API_URL}/${id}`);
+  return result.data;
 }
 
-
-//Primero verifica que exista el proveedor. Después verifica que no haya productos activos asociados con él. Si todo está bien, filtra la lista para eliminarlo.
-export function deleteProvider(id) {
-  const numId = Number(id);
-  if (!providers.some((p) => p.id === numId)) throw new Error('El proveedor no existe');
-  if (getProductsRaw().some((p) => p.active && p.providerId === numId)) {
-    throw new Error('No se puede eliminar: el proveedor tiene productos asociados');
-  }
-  providers = providers.filter((p) => p.id !== numId);
+export async function createProvider(data) {
+  return request(API_URL, {
+    method: 'POST',
+    body: JSON.stringify({
+      name: data.name,
+      phone: data.phone,
+      email: data.email,
+    }),
+  });
 }
 
-// Para mostrar la cantidad de productos en la tabla.
-export const countProductsByProvider = (id) =>
-  getProductsRaw().filter((p) => p.active && p.providerId === Number(id)).length;
+export async function updateProvider(id, data) {
+  return request(`${API_URL}/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      name: data.name,
+      phone: data.phone,
+      email: data.email,
+    }),
+  });
+}
+
+export async function deleteProvider(id) {
+  return request(`${API_URL}/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function countProductsByProvider(providerId) {
+  const result = await request('http://localhost:3000/api/products');
+
+  return result.data.filter(
+    (product) =>
+      Number(product.provider_id) === Number(providerId) &&
+      Boolean(product.active)
+  ).length;
+}

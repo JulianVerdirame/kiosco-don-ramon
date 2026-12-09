@@ -1,118 +1,163 @@
-import productsData from '../data/products.json';
-import { getCategoryById } from './categoryService';
-import { getProviderById } from './providerService';
 
-// Datos en memoria (se pierden al recargar la página).
-//importa funciones de categorías y proveedores, para comprobar que existan al guardar un producto.
-let products = productsData.map((p) => ({ ...p }));
+const API_URL = 'http://localhost:3000/api/products';
 
-const nextId = () => products.reduce((max, p) => Math.max(max, p.id), 0) + 1;
+// Convierte el formato que devuelve MySQL al formato que utiliza React.
+function mapProduct(product) {
+  return {
+    id: product.id,
+    name: product.name,
+    description: product.description ?? '',
+    price: Number(product.price),
+    stock: Number(product.stock),
+    minStock: Number(product.min_stock),
+    categoryId: Number(product.category_id),
+    providerId: Number(product.provider_id),
+    categoryName: product.category_name,
+    providerName: product.provider_name,
+    active: Boolean(product.active),
+    image: product.image || 'coca-cola.jpg',
+  };
+}
 
-// Uso interno de los otros services (para contar productos por categoría y proveedor).
-export const getProductsRaw = () => products;
+// Centraliza las peticiones y el manejo de errores de la API.
+async function request(url, options = {}) {
+  const isFormData = options.body instanceof FormData;
 
-//Es una sola función que decide el estado, y se muestra en la tabla, el aviso de reposición, el filtro y el Dashboard. 
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      // FormData establece automáticamente el Content-Type y su boundary.
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+      ...options.headers,
+    },
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      result.message || 'Ocurrió un error al comunicarse con el servidor'
+    );
+  }
+
+  return result;
+}
+
+// Devuelve los productos activos y aplica los filtros en React.
+export async function getProducts(filters = {}) {
+  const result = await request(API_URL);
+
+  const {
+    search = '',
+    categoryId,
+    providerId,
+    onlyLowStock = false
+  } = filters;
+
+  const query = search.trim().toLowerCase();
+
+  return result.data
+    .map(mapProduct)
+    .filter((product) => product.active)
+    .filter((product) => !query || product.name.toLowerCase().includes(query))
+    .filter((product) => !categoryId || product.categoryId === Number(categoryId))
+    .filter((product) => !providerId || product.providerId === Number(providerId))
+    .filter((product) => !onlyLowStock || getStockStatus(product) !== 'normal');
+}
+
+// Busca un producto por su ID.
+export async function getProductById(id) {
+  const result = await request(`${API_URL}/${id}`);
+  const product = mapProduct(result.data);
+
+  return product.active ? product : null;
+}
+
+// Determina el estado del stock.
 export function getStockStatus(product) {
   if (product.stock <= 0) return 'sin-stock';
   if (product.stock <= product.minStock) return 'bajo';
   return 'normal';
 }
 
-//¿Por qué Number(...)? Lo que escribe el usuario en un <input> siempre llega como texto ("100", no 100). Hay que convertirlo para poder comparar y hacer cuentas. Lo mismo para los <select> de categoría y proveedor.
-function validate(data, categoryExists, providerExists) {
-  const name = String(data.name ?? '').trim();
-  const price = Number(data.price);
-  const stock = Number(data.stock);
-  const minStock = Number(data.minStock);
-  const categoryId = Number(data.categoryId);
-  const providerId = Number(data.providerId);
-
-  //Number('') da 0, así que un precio vacío pasaría como si fuera 0. Por eso se comprueba aparte data.price === ''.
-  //Number.isFinite(price) rechaza NaN (por ejemplo, "abc") y los infinitos.
-  //price < 0 rechaza negativos.
-  if (!name) throw new Error('El nombre es obligatorio');
-  if (data.price === '' || data.price == null || !Number.isFinite(price) || price < 0)
-    throw new Error('El precio debe ser un número mayor o igual a 0');
-  if (!Number.isInteger(stock) || stock < 0) throw new Error('El stock debe ser un entero mayor o igual a 0');
-  if (!Number.isInteger(minStock) || minStock < 0) //Valida si los numeros ingresados sonenteros, si el stock minimo es igual o mayor a 0 y en caso de que se ingrese uno negativo, tira error.
-    throw new Error('El stock mínimo debe ser un entero mayor o igual a 0');
-  if (!categoryExists(categoryId)) throw new Error('Elegí una categoría válida');
-  if (!providerExists(providerId)) throw new Error('Elegí un proveedor válido');
-
-  return {
-    name,
-    description: String(data.description ?? '').trim(),
-    price,
-    stock,
-    minStock,
-    categoryId,
-    providerId,
-  };
+// Devuelve los productos que necesitan reposición.
+export async function getLowStockProducts() {
+  return getProducts({ onlyLowStock: true });
 }
 
-// category/providerService también importan este archivo (import circular), pero
-// no hay problema: solo se usan dentro de funciones, nunca al cargar el módulo.
-const categoryExists = (id) => getCategoryById(id) !== null;
-const providerExists = (id) => getProviderById(id) !== null;
+// Prepara los datos y la imagen para enviarlos mediante FormData.
+function prepareProduct(data) {
+  const formData = new FormData();
 
-/**
- * Devuelve los productos activos.
- * filters: { search?: string, categoryId?: number|string, providerId?: number|string, onlyLowStock?: boolean }
- */
-export function getProducts(filters = {}) {
-  const { search = '', categoryId, providerId, onlyLowStock = false } = filters;
-  const q = search.trim().toLowerCase();
-  return products
-    .filter((p) => p.active)
-    .filter((p) => !q || p.name.toLowerCase().includes(q))
-    .filter((p) => !categoryId || p.categoryId === Number(categoryId))
-    .filter((p) => !providerId || p.providerId === Number(providerId))
-    .filter((p) => !onlyLowStock || getStockStatus(p) !== 'normal')
-    .map((p) => ({ ...p }));
+  formData.append('name', data.name);
+  formData.append('description', data.description ?? '');
+  formData.append('price', Number(data.price));
+  formData.append('stock', Number(data.stock));
+  formData.append('min_stock', Number(data.minStock));
+  formData.append('category_id', Number(data.categoryId));
+  formData.append('provider_id', Number(data.providerId));
+
+  // Si se seleccionó una imagen nueva, enviar el archivo.
+  if (data.imageFile instanceof File) {
+    formData.append('image', data.imageFile);
+  } else if (data.image) {
+    // Si no se seleccionó otra imagen, conservar la existente.
+    formData.append('image', data.image);
+  }
+
+  return formData;
 }
 
-export const getProductById = (id) => {
-  const p = products.find((x) => x.id === Number(id) && x.active);
-  return p ? { ...p } : null;
-};
-
-/** Productos activos con stock <= stock mínimo (incluye los sin stock). Útil para el Dashboard. */
-export const getLowStockProducts = () => getProducts({ onlyLowStock: true });
-
-export function createProduct(data) {
-  const clean = validate(data, categoryExists, providerExists);
-  const nuevo = { id: nextId(), ...clean, active: true };
-  products = [...products, nuevo];
-  return { ...nuevo };
+// Crea un producto.
+export async function createProduct(data) {
+  return request(API_URL, {
+    method: 'POST',
+    body: prepareProduct(data),
+  });
 }
 
-export function updateProduct(id, data) {
-  const current = products.find((p) => p.id === Number(id) && p.active);
-  if (!current) throw new Error('El producto no existe');
-  const clean = validate(data, categoryExists, providerExists);
-  const updated = { ...current, ...clean };
-  products = products.map((p) => (p.id === current.id ? updated : p));
-  return { ...updated };
+// Actualiza un producto existente.
+export async function updateProduct(id, data) {
+  return request(`${API_URL}/${id}`, {
+    method: 'PUT',
+    body: prepareProduct(data),
+  });
 }
 
-/** Baja lógica: el producto queda con active=false para no romper el historial de ventas. */
-export function deleteProduct(id) {
-  const current = products.find((p) => p.id === Number(id) && p.active);
-  if (!current) throw new Error('El producto no existe');
-  products = products.map((p) => (p.id === current.id ? { ...p, active: false } : p));
+// Realiza la baja lógica del producto.
+export async function deleteProduct(id) {
+  return request(`${API_URL}/${id}`, {
+    method: 'DELETE',
+  });
 }
 
-/**
- * Descuenta stock (lo usa el punto de venta al confirmar una venta).
- * Lanza un error si el producto no existe o no alcanza el stock.
- */
-export function decreaseStock(id, quantity) {
+// Compatibilidad temporal con los servicios de categorías y proveedores.
+export const getProductsRaw = () => [];
+
+// Descuento temporal de stock mediante el endpoint PUT.
+export async function decreaseStock(id, quantity) {
   const qty = Number(quantity);
-  if (!Number.isInteger(qty) || qty <= 0) throw new Error('La cantidad debe ser un entero mayor a 0');
-  const current = products.find((p) => p.id === Number(id) && p.active);
-  if (!current) throw new Error('El producto no existe');
-  if (current.stock < qty)
-    throw new Error(`Stock insuficiente de "${current.name}" (disponible: ${current.stock})`);
-  products = products.map((p) => (p.id === current.id ? { ...p, stock: p.stock - qty } : p));
-  return current.stock - qty;
+
+  if (!Number.isInteger(qty) || qty <= 0) {
+    throw new Error('La cantidad debe ser un entero mayor a 0');
+  }
+
+  const product = await getProductById(id);
+
+  if (!product) {
+    throw new Error('El producto no existe');
+  }
+
+  if (product.stock < qty) {
+    throw new Error(
+      `Stock insuficiente de "${product.name}" (disponible: ${product.stock})`
+    );
+  }
+
+  await updateProduct(id, {
+    ...product,
+    stock: product.stock - qty,
+  });
+
+  return product.stock - qty;
 }
