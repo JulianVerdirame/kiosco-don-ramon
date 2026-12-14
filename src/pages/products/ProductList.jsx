@@ -23,9 +23,7 @@ import '../../styles/inventory/productList.css';
 import { Package } from 'lucide-react';
 import { TitleCard } from '../../components/common/TitleCard';
 
-import { Package } from 'lucide-react';
 
-import { TitleCard } from '../../components/common/TitleCard';
 
 
 
