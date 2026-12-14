@@ -1,26 +1,15 @@
 const express = require('express');
 const router = express.Router();
 const connection = require('../db');
+const { authenticateToken } = require('../middleware/auth');
 
-// Integración con integrante 1: reemplazar por middleware JWT (req.user)
-function getCurrentUser(req) {
-    if (req.user && req.user.id) {
-        return {
+// GET: Obtener historial de ventas (admin ve todas, empleado solo las suyas)
+router.get('/', authenticateToken, async (req, res) => {
+    try {
+        const currentUser = {
             id: Number(req.user.id),
             role: req.user.role
         };
-    }
-
-    // Simulación temporal de usuario para pruebas
-    const testId = Number(req.headers['x-user-id']) || 1;
-    const testRole = req.headers['x-user-role'] || 'admin';
-    return { id: testId, role: testRole };
-}
-
-// GET: Obtener historial de ventas (admin ve todas, empleado solo las suyas)
-router.get('/', async (req, res) => {
-    try {
-        const currentUser = getCurrentUser(req);
 
         // Consulta a tablas sales y users
         let query = `
@@ -110,11 +99,14 @@ router.get('/', async (req, res) => {
 });
 
 // POST: Registrar una nueva venta y descontar stock
-router.post('/', async (req, res) => {
+router.post('/', authenticateToken, async (req, res) => {
     const dbConn = await connection.getConnection();
 
     try {
-        const currentUser = getCurrentUser(req);
+        const currentUser = {
+            id: Number(req.user.id),
+            role: req.user.role
+        };
         const { items } = req.body;
 
         // Validar lista de ítems
@@ -235,7 +227,9 @@ router.post('/', async (req, res) => {
         });
 
     } catch (error) {
-        await dbConn.rollback();
+        try {
+            await dbConn.rollback();
+        } catch (_) {}
         console.error('Error al registrar la venta:', error);
 
         res.status(500).json({

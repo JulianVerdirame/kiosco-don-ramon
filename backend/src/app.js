@@ -7,11 +7,8 @@ const port = process.env.PORT || 3000;
 const categoryRoutes = require('./routes/categoryRoutes');
 const productRoutes = require('./routes/productRoutes');
 const providerRoutes = require('./routes/providerRoutes');
-<<<<<<< HEAD
 const saleRoutes = require('./routes/saleRoutes');
-=======
 const userRoutes = require('./routes/userRoute');
->>>>>>> origin/main
 const cors = require('cors');
 const path = require('path');
 const allowedOrigins = ['http://localhost:5173'];
@@ -32,11 +29,8 @@ app.use(express.json());
 app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/providers', providerRoutes);
-<<<<<<< HEAD
 app.use('/api/sales', saleRoutes);
-=======
 app.use('/api/users', userRoutes);
->>>>>>> origin/main
 app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 
 
