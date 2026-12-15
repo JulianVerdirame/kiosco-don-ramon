@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Form } from 'react-bootstrap';
 
-export default function UserForm({ initial, onSubmit, onCancel }) {
+export default function UserForm({ initial, onSubmit, onCancel, submitting = false }) {
   const [values, setValues] = useState({
     username: '',
     password: '',
@@ -15,10 +15,10 @@ export default function UserForm({ initial, onSubmit, onCancel }) {
   const set = (field) => (event) =>
     setValues((current) => ({ ...current, [field]: event.target.value }));
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault();
     try {
-      onSubmit(values);
+      await onSubmit(values);
     } catch (err) {
       setError(err.message);
     }
@@ -82,11 +82,11 @@ export default function UserForm({ initial, onSubmit, onCancel }) {
       {error && <Alert variant="danger" className="mb-3">{error}</Alert>}
 
       <div className="d-flex justify-content-end gap-2">
-        <Button type="button" variant="secondary" onClick={onCancel}>
+        <Button type="button" variant="secondary" onClick={onCancel} disabled={submitting}>
           Cancelar
         </Button>
-        <Button type="submit" variant="primary">
-          Guardar
+        <Button type="submit" variant="primary" disabled={submitting}>
+          {submitting ? 'Guardando...' : 'Guardar'}
         </Button>
       </div>
     </Form>

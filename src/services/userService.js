@@ -1,108 +1,118 @@
-import usersData from '../data/users.json';
-// Datos en memoria: se copian del JSON al cargar el modulo.
-let users = usersData.map((u) => ({ ...u }));
+import api from './apiClient';
 
-const nextId = () => users.reduce((max, u) => Math.max(max, u.id), 0) + 1;
-
-export const getUsersRaw = () => users;
-
-function getSafeUser(user) {
-  const safeUser = { ...user };
-  delete safeUser.password;
-  return safeUser;
+function mapUser(user) {
+  return {
+    id: Number(user.id),
+    username: user.username,
+    name: user.name,
+    role: user.role === 'employee' ? 'empleado' : user.role,
+    active: Boolean(user.active),
+  };
 }
 
-function normalizeRole(role) {
-  const value = String(role ?? '').trim().toLowerCase();
-  if (value === 'employee') return 'empleado';
-  return value;
-}
-
-function validate(data, currentId = null) {
+function normalizeUserData(data, isUpdate = false) {
   const username = String(data.username ?? '').trim();
-  const password = String(data.password ?? '').trim();
   const name = String(data.name ?? '').trim();
-  const role = normalizeRole(data.role);
+  const role = data.role === 'employee' ? 'empleado' : String(data.role ?? '').trim();
+  const password = String(data.password ?? '');
 
   if (!username) throw new Error('El nombre de usuario es obligatorio');
-  if (password === '' && currentId === null)
-    throw new Error('La contraseña es obligatoria');
   if (!name) throw new Error('El nombre es obligatorio');
-  if (!['admin', 'empleado'].includes(role))
+  if (!['admin', 'empleado'].includes(role)) {
     throw new Error('El rol debe ser administrador o empleado');
-
-  const repeated = users.some(
-    (u) => u.id !== currentId && u.username.toLowerCase() === username.toLowerCase(),
-  );
-  if (repeated) throw new Error('Ya existe un usuario con ese nombre de usuario');
+  }
+  if (!isUpdate && !password.trim()) {
+    throw new Error('La contraseña es obligatoria');
+  }
 
   const clean = { username, name, role };
-  if (password !== '' || currentId === null) clean.password = password;
-  if (data.active !== undefined) {
-    clean.active =
-      typeof data.active === 'boolean'
-        ? data.active
-        : String(data.active).toLowerCase() === 'true';
-  }
+  if (password.trim()) clean.password = password;
+  if (data.active !== undefined) clean.active = Boolean(data.active);
   return clean;
 }
 
-// Devuelven copias para que un componente no pueda modificar el estado interno.
-export const getUsers = () =>
-  users.map((u) => getSafeUser(u));
-
-export const getUserById = (id) => {
-  const u = users.find((x) => x.id === Number(id));
-  if (!u) return null;
-  return getSafeUser(u);
-};
-
-export function createUser(data) {
-  const clean = validate(data);
-  const nuevo = {
-    id: nextId(),
-    ...clean,
-    active: clean.active ?? true,
-  };
-  users = [...users, nuevo];
-  return getSafeUser(nuevo);
-}
-
-export function updateUser(id, data) {
-  const current = users.find((u) => u.id === Number(id));
-  if (!current) throw new Error('El usuario no existe');
-
-  const clean = validate(data, current.id);
-  const updated = {
-    ...current,
-    ...clean,
-    password: clean.password ?? current.password,
-  };
-  users = users.map((u) => (u.id === current.id ? updated : u));
-  return getSafeUser(updated);
-}
-
-// Baja logica: se conserva la cuenta para el historial de ventas.
-export function deleteUser(id) {
-  const numId = Number(id);
-  const current = users.find((u) => u.id === numId);
-  if (!current) throw new Error('El usuario no existe');
-  if (!current.active) throw new Error('El usuario ya está inactivo');
-
-  const activeAdmins = users.filter((u) => u.active && u.role === 'admin');
-  if (current.role === 'admin' && activeAdmins.length === 1)
-    throw new Error('No se puede desactivar al único administrador activo');
-
-  users = users.map((u) => (u.id === numId ? { ...u, active: false } : u));
-}
-
-export function authenticateUser(username, password) {
-  const u = users.find(
-    (current) =>
-      current.username === String(username ?? '').trim() &&
-      current.password === String(password ?? '') &&
-      current.active,
+async function validateUniqueUsername(username, currentId = null) {
+  const users = await getUsers();
+  const repeated = users.some(
+    (user) =>
+      user.id !== Number(currentId) &&
+      user.username.toLowerCase() === username.toLowerCase()
   );
-  if (!u) return null;
-  return getSafeUser(u);
+
+  if (repeated) {
+    throw new Error('Ya existe un usuario con ese nombre de usuario');
+  }
+}
+
+export async function getUsers() {
+  const { data: users } = await api.get('/users');
+  if (!Array.isArray(users)) {
+    throw new Error('La respuesta del servidor no contiene una lista de usuarios');
+  }
+  return users.map(mapUser);
+}
+
+export async function getUserById(id) {
+  try {
+    const { data: user } = await api.get(`/users/${id}`);
+    return mapUser(user);
+  } catch (error) {
+    if (error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function createUser(data) {
+  const clean = normalizeUserData(data);
+  await validateUniqueUsername(clean.username);
+
+  const { data: result } = await api.post('/users/register', clean);
+
+  return mapUser({
+    ...clean,
+    id: result.id,
+    active: true,
+  });
+}
+
+export async function updateUser(id, data) {
+  const clean = normalizeUserData(data, true);
+  await validateUniqueUsername(clean.username, id);
+
+  await api.patch(`/users/${id}`, clean);
+
+  return getUserById(id);
+}
+
+export async function deleteUser(id) {
+  const users = await getUsers();
+  const currentUser = users.find((user) => user.id === Number(id));
+
+  if (!currentUser) throw new Error('El usuario no existe');
+  if (!currentUser.active) throw new Error('El usuario ya está inactivo');
+
+  const activeAdmins = users.filter(
+    (user) => user.active && user.role === 'admin'
+  );
+  if (currentUser.role === 'admin' && activeAdmins.length === 1) {
+    throw new Error('No se puede desactivar al único administrador activo');
+  }
+
+  await api.patch(`/users/${id}`, { active: false });
+}
+
+export async function authenticateUser(username, password) {
+  const { data: result } = await api.post('/users/login', {
+    username: String(username ?? '').trim(),
+    password: String(password ?? ''),
+  });
+
+  if (!result?.token || !result.user) {
+    throw new Error('La respuesta de inicio de sesión no es válida');
+  }
+
+  return {
+    token: result.token,
+    user: mapUser({ ...result.user, active: true }),
+  };
 }

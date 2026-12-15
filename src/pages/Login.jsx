@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { Store } from 'lucide-react'
 import { Alert, Button, Card, Col, Form, Row, Stack } from 'react-bootstrap'
 import { useAuth } from '../hooks/useAuth'
@@ -6,31 +6,32 @@ import './Login.css'
 import { useNavigate } from 'react-router-dom'
 
 export const Login = () => {
-  const { login, logout } = useAuth()
+  const { login } = useAuth()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
   const navigate = useNavigate()
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
+    setLoading(true)
 
-    if (!login(username.trim(), password)) {
-      setError('El usuario o la contraseña no son correctos.')
-      return
+    try {
+      await login(username.trim(), password)
+      navigate('/', { replace: true })
+    } catch (requestError) {
+      setError(
+        requestError.status === 401
+          ? 'El usuario o la contraseña no son correctos.'
+          : requestError.message
+      )
+    } finally {
+      setLoading(false)
     }
-
-    navigate('/', { replace: true })
   }
 
-  useEffect(() => {
-    // Se cierra la sesión automaticamente si el usuario vuelve al login manipulando la url
-    // Esto es para evitar que un usuario logueado pueda volver a la página de login y loguearse con otro usuario, 
-    // o vueva a ingresar a otra pagina mediante URL provocando un comportamiento extraño
-    logout()
-  }, [])
-  
   return (
     <main className="login-page container-fluid d-flex min-vh-100 flex-column align-items-center justify-content-center gap-4 px-3 py-4">
       <Card as="section" className="login-card w-100 overflow-hidden border-0" aria-label="Acceso al sistema">
@@ -96,8 +97,8 @@ export const Login = () => {
                 </Alert>
               )}
 
-              <Button className="login-button w-100 fw-semibold d-flex align-items-center justify-content-center gap-2" type="submit" variant="primary" size="lg">
-                Ingresar
+              <Button className="login-button w-100 fw-semibold d-flex align-items-center justify-content-center gap-2" type="submit" variant="primary" size="lg" disabled={loading}>
+                {loading ? 'Ingresando...' : 'Ingresar'}
                 <span aria-hidden="true">→</span>
               </Button>
             </Form>
