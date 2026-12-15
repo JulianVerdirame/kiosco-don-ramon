@@ -7,6 +7,7 @@ const port = process.env.PORT || 3000;
 const categoryRoutes = require('./routes/categoryRoutes');
 const productRoutes = require('./routes/productRoutes');
 const providerRoutes = require('./routes/providerRoutes');
+const saleRoutes = require('./routes/saleRoutes');
 const userRoutes = require('./routes/userRoute');
 const cors = require('cors');
 const path = require('path');
@@ -28,6 +29,7 @@ app.use(express.json());
 app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
 app.use('/api/providers', providerRoutes);
+app.use('/api/sales', saleRoutes);
 app.use('/api/users', userRoutes);
 app.use('/uploads', express.static(path.join(__dirname, '..', 'uploads')));
 

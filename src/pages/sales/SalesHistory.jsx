@@ -1,17 +1,48 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, Table, Badge, Form, Row, Col, InputGroup } from 'react-bootstrap';
 import { getSales } from '../../services/salesService';
-import { getUserById } from '../../services/userService';
 import { History, Receipt, Search } from 'lucide-react';
 import { TitleCard } from '../../components/common/TitleCard';
 
+// Usa employeeName del backend y cae en 'Empleado' si no viene
 const getEmployeeName = (sale) =>
-  getUserById(sale.employeeId)?.name || 'Empleado';
+  sale.employeeName || sale.employee || 'Empleado';
 
 export default function SalesHistory() {
-  const [sales] = useState(() => getSales());
+  const [sales, setSales] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
   const [filterEmployee, setFilterEmployee] = useState('');
   const [filterDate, setFilterDate] = useState('');
+
+  // Consulta ventas desde GET /api/sales al montar el componente
+  useEffect(() => {
+    let active = true;
+
+    async function loadSales() {
+      setLoading(true);
+      setErrorMsg('');
+      try {
+        const data = await getSales();
+        if (active) {
+          setSales(Array.isArray(data) ? data : []);
+        }
+      } catch (error) {
+        if (active) {
+          setErrorMsg(error.message || 'Error al cargar el historial de ventas');
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadSales();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filteredSales = sales.filter(sale => {
     const matchesEmployee = getEmployeeName(sale)
@@ -29,7 +60,6 @@ export default function SalesHistory() {
 
   return (
     <div className="container-fluid p-4 bg-light min-vh-100">
-
       <TitleCard
         title="Historial de Ventas"
         subtitle="Registro de todas las transacciones realizadas"
@@ -83,7 +113,19 @@ export default function SalesHistory() {
               </tr>
             </thead>
             <tbody>
-              {filteredSales.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan="5" className="text-center text-muted py-5">
+                    Cargando historial de ventas...
+                  </td>
+                </tr>
+              ) : errorMsg ? (
+                <tr>
+                  <td colSpan="5" className="text-center text-danger py-4">
+                    {errorMsg}
+                  </td>
+                </tr>
+              ) : filteredSales.length === 0 ? (
                 <tr>
                   <td colSpan="5" className="text-center text-muted py-5">
                     <Receipt size={48} className="mb-2 opacity-25" />
@@ -103,8 +145,11 @@ export default function SalesHistory() {
                       <td className="text-muted small">{formattedDate}</td>
                       <td>
                         <ul className="list-unstyled mb-0">
-                          {sale.items.map((item) => (
-                            <li key={`${sale.id}-${item.productId}`} className="small text-dark">
+                          {(sale.items || []).map((item, idx) => (
+                            <li
+                              key={`${sale.id}-${item.productId ?? idx}`}
+                              className="small text-dark"
+                            >
                               - {item.quantity}x {item.productName} (${item.unitPrice} c/u)
                             </li>
                           ))}

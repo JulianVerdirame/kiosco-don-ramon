@@ -1,41 +1,73 @@
-import initialSales from '../data/sales.json';
-import { decreaseStock } from './productService';
+const API_URL = 'http://localhost:3000/api';
 
-const STORAGE_KEY = 'kiosco-don-ramon:sales';
+function getHeaders() {
+    const token = localStorage.getItem('token');
+    const headers = { 'Content-Type': 'application/json' };
 
-export function getSales(){
+    if (token) {
+        headers.Authorization = `Bearer ${token}`;
+    }
+
+    return headers;
+}
+
+async function parseJsonSafe(response) {
     try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored) {
-            return JSON.parse(stored);
-        }
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(initialSales));
-        return initialSales;
-    } catch (error) {
-        console.error("Error al obtener las ventas:", error);
-        return [];
+        return await response.json();
+    } catch {
+        return null;
     }
 }
 
-export function saveSale(saleData){
-    try {
-        const sales = getSales();
-        const newSale = {
-            id: sales.length > 0 ? Math.max(...sales.map(s => s.id)) + 1 : 1,
-            ...saleData,
-            date: new Date().toISOString()
-        };
+function handleUnauthorized(status) {
+    if (status === 401) {
+        localStorage.removeItem('token');
+    }
+}
 
-        for (const item of saleData.items) {
-            decreaseStock(item.id ?? item.productId, item.quantity);
+// Consulta a tabla sales y sale_items vía GET /api/sales
+export async function getSales() {
+    const response = await fetch(`${API_URL}/sales`, {
+        headers: getHeaders()
+    });
+    const data = await parseJsonSafe(response);
+
+    if (!response.ok || !data?.success) {
+        handleUnauthorized(response.status);
+        throw new Error(data?.message || 'Error al obtener las ventas');
+    }
+
+    return data.data;
+}
+
+// Registra venta y descuenta stock en backend vía POST /api/sales
+export async function saveSale(saleData) {
+    try {
+        const items = (saleData.items || []).map((item) => ({
+            productId: item.productId ?? item.id,
+            quantity: item.quantity
+        }));
+
+        const response = await fetch(`${API_URL}/sales`, {
+            method: 'POST',
+            headers: getHeaders(),
+            body: JSON.stringify({ items })
+        });
+        const data = await parseJsonSafe(response);
+
+        if (!response.ok || !data?.success) {
+            handleUnauthorized(response.status);
+            return {
+                success: false,
+                error: data?.message || 'Error al guardar la venta'
+            };
         }
 
-        const updatedSales = [newSale, ...sales];
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedSales));
-        
-        return { success: true, sale: newSale };
+        return { success: true, sale: data.data };
     } catch (error) {
-        console.error("Error al guardar la venta:", error);
-        return { success: false, error: error.message };
-    }   
+        return {
+            success: false,
+            error: error.message || 'Error de conexión con el servidor'
+        };
+    }
 }
