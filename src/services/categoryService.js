@@ -1,73 +1,44 @@
+import api from './apiClient';
 
-const API_URL = 'http://localhost:3000/api/categories';
-
-async function request(url, options = {}) {
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  });
-
-  const result = await response.json();
-
-  if (!response.ok) {
-    throw new Error(
-      result.message || 'Ocurrió un error al comunicarse con el servidor'
-    );
-  }
-
-  return result;
-}
-
-// Obtener todas las categorías
 export async function getCategories() {
-  const result = await request(API_URL);
-  return result.data;
+  const response = await api.get('/categories');
+  return response.data.data;
 }
 
-// Obtener una categoría por su ID
 export async function getCategoryById(id) {
-  const result = await request(`${API_URL}/${id}`);
-  return result.data;
+  const response = await api.get(`/categories/${id}`);
+  return response.data.data;
 }
 
-// Crear una categoría
 export async function createCategory(data) {
-  return request(API_URL, {
-    method: 'POST',
-    body: JSON.stringify({
-      name: data.name,
-      description: data.description || '',
-    }),
+  const response = await api.post('/categories', {
+    name: data.name,
+    description: data.description || ''
   });
+
+  return response.data;
 }
 
-// Actualizar una categoría
 export async function updateCategory(id, data) {
-  return request(`${API_URL}/${id}`, {
-    method: 'PUT',
-    body: JSON.stringify({
-      name: data.name,
-      description: data.description || '',
-    }),
+  const response = await api.put(`/categories/${id}`, {
+    name: data.name,
+    description: data.description || ''
   });
+
+  return response.data;
 }
 
-// Eliminar una categoría
 export async function deleteCategory(id) {
-  return request(`${API_URL}/${id}`, {
-    method: 'DELETE',
-  });
+  const response = await api.delete(`/categories/${id}`);
+  return response.data;
 }
 
-// Contar productos asociados a una categoría
 export async function countProductsByCategory(categoryId) {
-  const result = await request('http://localhost:3000/api/products');
+  const response = await api.get('/products');
+  const products = response.data.data;
 
-  return result.data.filter(
-    (product) =>
+  return products.filter(
+    product =>
       Number(product.category_id) === Number(categoryId) &&
       Boolean(product.active)
   ).length;

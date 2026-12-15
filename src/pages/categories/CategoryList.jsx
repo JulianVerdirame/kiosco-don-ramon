@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Card, Table } from 'react-bootstrap';
 import Modal from '../../components/common/InventoryModal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -17,32 +17,62 @@ import { Tag } from 'lucide-react';
 
 
 export default function CategoryList() {
-  const [categories, setCategories] = useState(getCategories);
+  const [categories, setCategories] = useState([]);
+  const [productCounts, setProductCounts] = useState({});
   const [editing, setEditing] = useState(null); // null | 'new' | categoría
   const [toDelete, setToDelete] = useState(null);
   const [notice, setNotice] = useState(null);
 
-  const refresh = () => setCategories(getCategories());
+  useEffect(() => {
+  loadCategories();
+}, []);
 
-  const handleSave = (values) => {
-    // Si el service lanza un error, lo captura el formulario y lo muestra.
-    if (editing === 'new') createCategory(values);
-    else updateCategory(editing.id, values);
-    refresh();
+const loadCategories = async () => {
+  try {
+    const data = await getCategories();
+    setCategories(data);
+
+    const counts = await Promise.all(
+      data.map(async category => [
+        category.id,
+        await countProductsByCategory(category.id)
+      ])
+    );
+
+    setProductCounts(Object.fromEntries(counts));
+  } catch (error) {
+    setNotice({ tone: 'danger', text: error.message });
+  }
+};
+const refresh = () => loadCategories();
+
+  const handleSave = async (values) => {
+  try {
+    if (editing === 'new') {
+      await createCategory(values);
+    } else {
+      await updateCategory(editing.id, values);
+    }
+
+    await refresh();
     setEditing(null);
     setNotice({ tone: 'ok', text: 'Categoría guardada correctamente' });
-  };
+  } catch (error) {
+    setNotice({ tone: 'danger', text: error.message });
+  }
+};
 
-  const handleDelete = () => {
-    try {
-      deleteCategory(toDelete.id);
-      refresh();
-      setNotice({ tone: 'ok', text: 'Categoría eliminada' });
-    } catch (err) {
-      setNotice({ tone: 'danger', text: err.message });
-    }
-    setToDelete(null);
-  };
+  const handleDelete = async () => {
+  try {
+    await deleteCategory(toDelete.id);
+    await refresh();
+    setNotice({ tone: 'ok', text: 'Categoría eliminada' });
+  } catch (error) {
+    setNotice({ tone: 'danger', text: error.message });
+  }
+
+  setToDelete(null);
+};
 
   return (
     <section className="category-list">
@@ -75,7 +105,7 @@ export default function CategoryList() {
                 <tr key={c.id}>
                   <td><strong>{c.name}</strong></td>
                   <td>{c.description || '—'}</td>
-                  <td className="text-end">{countProductsByCategory(c.id)}</td>
+                  <td className="text-end">{productCounts[c.id] ?? 0}</td>
                   <td className="text-end pe-3">
                     <div className="d-flex justify-content-end gap-2">
                       <Button variant="outline-success" size="sm" onClick={() => setEditing(c)}>

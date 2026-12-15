@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, Card, Table } from 'react-bootstrap';
 import Modal from '../../components/common/InventoryModal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -16,31 +16,62 @@ import { TitleCard } from '../../components/common/TitleCard';
 import { Truck } from 'lucide-react';
 
 export default function ProviderList() {
-  const [providers, setProviders] = useState(getProviders);
+const [providers, setProviders] = useState([]);
+const [productCounts, setProductCounts] = useState({});
   const [editing, setEditing] = useState(null); // null | 'new' | proveedor
   const [toDelete, setToDelete] = useState(null);
   const [notice, setNotice] = useState(null);
 
-  const refresh = () => setProviders(getProviders());
+  useEffect(() => {
+  loadProviders();
+}, []);
 
-  const handleSave = (values) => {
-    if (editing === 'new') createProvider(values);
-    else updateProvider(editing.id, values);
-    refresh();
+const loadProviders = async () => {
+  try {
+    const data = await getProviders();
+    setProviders(data);
+
+    const counts = await Promise.all(
+      data.map(async provider => [
+        provider.id,
+        await countProductsByProvider(provider.id)
+      ])
+    );
+
+    setProductCounts(Object.fromEntries(counts));
+  } catch (error) {
+    setNotice({ tone: 'danger', text: error.message });
+  }
+};
+const refresh = () => loadProviders();
+
+  const handleSave = async (values) => {
+  try {
+    if (editing === 'new') {
+      await createProvider(values);
+    } else {
+      await updateProvider(editing.id, values);
+    }
+
+    await refresh();
     setEditing(null);
     setNotice({ tone: 'ok', text: 'Proveedor guardado correctamente' });
-  };
+  } catch (error) {
+    setNotice({ tone: 'danger', text: error.message });
+  }
+};
 
-  const handleDelete = () => {
-    try {
-      deleteProvider(toDelete.id);
-      refresh();
-      setNotice({ tone: 'ok', text: 'Proveedor eliminado' });
-    } catch (err) {
-      setNotice({ tone: 'danger', text: err.message });
-    }
-    setToDelete(null);
-  };
+  const handleDelete = async () => {
+  try {
+    await deleteProvider(toDelete.id);
+    await refresh();
+    setNotice({ tone: 'ok', text: 'Proveedor eliminado' });
+  } catch (error) {
+    setNotice({ tone: 'danger', text: error.message });
+  }
+
+  setToDelete(null);
+};
 
   return (
     <section className="provider-list">
@@ -75,7 +106,7 @@ export default function ProviderList() {
                   <td><strong>{p.name}</strong></td>
                   <td>{p.phone}</td>
                   <td>{p.email}</td>
-                  <td className="text-end">{countProductsByProvider(p.id)}</td>
+                  <td className="text-end">{productCounts[p.id] ?? 0}</td>
                   <td className="text-end pe-3">
                     <div className="d-flex justify-content-end gap-2">
                       <Button variant="outline-success" size="sm" onClick={() => setEditing(p)}>

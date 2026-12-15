@@ -1,69 +1,46 @@
-
-const API_URL = 'http://localhost:3000/api/providers';
-
-async function request(url, options = {}) {
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers,
-    },
-  });
-
-  const result = await response.json();
-
-  if (!response.ok) {
-    throw new Error(
-      result.message || 'Ocurrió un error al comunicarse con el servidor'
-    );
-  }
-
-  return result;
-}
+import api from './apiClient';
 
 export async function getProviders() {
-  const result = await request(API_URL);
-  return result.data;
+  const response = await api.get('/providers');
+  return response.data.data;
 }
 
 export async function getProviderById(id) {
-  const result = await request(`${API_URL}/${id}`);
-  return result.data;
+  const response = await api.get(`/providers/${id}`);
+  return response.data.data;
 }
 
 export async function createProvider(data) {
-  return request(API_URL, {
-    method: 'POST',
-    body: JSON.stringify({
-      name: data.name,
-      phone: data.phone,
-      email: data.email,
-    }),
+  const response = await api.post('/providers', {
+    name: data.name,
+    phone: data.phone,
+    email: data.email
   });
+
+  return response.data;
 }
 
 export async function updateProvider(id, data) {
-  return request(`${API_URL}/${id}`, {
-    method: 'PUT',
-    body: JSON.stringify({
-      name: data.name,
-      phone: data.phone,
-      email: data.email,
-    }),
+  const response = await api.put(`/providers/${id}`, {
+    name: data.name,
+    phone: data.phone,
+    email: data.email
   });
+
+  return response.data;
 }
 
 export async function deleteProvider(id) {
-  return request(`${API_URL}/${id}`, {
-    method: 'DELETE',
-  });
+  const response = await api.delete(`/providers/${id}`);
+  return response.data;
 }
 
 export async function countProductsByProvider(providerId) {
-  const result = await request('http://localhost:3000/api/products');
+  const response = await api.get('/products');
+  const products = response.data.data;
 
-  return result.data.filter(
-    (product) =>
+  return products.filter(
+    product =>
       Number(product.provider_id) === Number(providerId) &&
       Boolean(product.active)
   ).length;

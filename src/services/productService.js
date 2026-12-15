@@ -1,5 +1,5 @@
 
-const API_URL = 'http://localhost:3000/api/products';
+import api from './apiClient';
 
 // Convierte el formato que devuelve MySQL al formato que utiliza React.
 function mapProduct(product) {
@@ -19,33 +19,9 @@ function mapProduct(product) {
   };
 }
 
-// Centraliza las peticiones y el manejo de errores de la API.
-async function request(url, options = {}) {
-  const isFormData = options.body instanceof FormData;
-
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      // FormData establece automáticamente el Content-Type y su boundary.
-      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-      ...options.headers,
-    },
-  });
-
-  const result = await response.json();
-
-  if (!response.ok) {
-    throw new Error(
-      result.message || 'Ocurrió un error al comunicarse con el servidor'
-    );
-  }
-
-  return result;
-}
-
-// Devuelve los productos activos y aplica los filtros en React.
+// Devuelve los productos y aplica los filtros en React.
 export async function getProducts(filters = {}) {
-  const result = await request(API_URL);
+  const response = await api.get('/products');
 
   const {
     search = '',
@@ -56,19 +32,19 @@ export async function getProducts(filters = {}) {
 
   const query = search.trim().toLowerCase();
 
-  return result.data
+  return response.data.data
     .map(mapProduct)
-    .filter((product) => product.active)
-    .filter((product) => !query || product.name.toLowerCase().includes(query))
-    .filter((product) => !categoryId || product.categoryId === Number(categoryId))
-    .filter((product) => !providerId || product.providerId === Number(providerId))
-    .filter((product) => !onlyLowStock || getStockStatus(product) !== 'normal');
+    .filter(product => product.active)
+    .filter(product => !query || product.name.toLowerCase().includes(query))
+    .filter(product => !categoryId || product.categoryId === Number(categoryId))
+    .filter(product => !providerId || product.providerId === Number(providerId))
+    .filter(product => !onlyLowStock || getStockStatus(product) !== 'normal');
 }
 
 // Busca un producto por su ID.
 export async function getProductById(id) {
-  const result = await request(`${API_URL}/${id}`);
-  const product = mapProduct(result.data);
+  const response = await api.get(`/products/${id}`);
+  const product = mapProduct(response.data.data);
 
   return product.active ? product : null;
 }
@@ -97,11 +73,9 @@ function prepareProduct(data) {
   formData.append('category_id', Number(data.categoryId));
   formData.append('provider_id', Number(data.providerId));
 
-  // Si se seleccionó una imagen nueva, enviar el archivo.
   if (data.imageFile instanceof File) {
     formData.append('image', data.imageFile);
   } else if (data.image) {
-    // Si no se seleccionó otra imagen, conservar la existente.
     formData.append('image', data.image);
   }
 
@@ -110,31 +84,40 @@ function prepareProduct(data) {
 
 // Crea un producto.
 export async function createProduct(data) {
-  return request(API_URL, {
-    method: 'POST',
-    body: prepareProduct(data),
+  const formData = prepareProduct(data);
+
+  const response = await api.post('/products', formData, {
+    headers: {
+      'Content-Type': undefined
+    }
   });
+
+  return response.data;
 }
 
 // Actualiza un producto existente.
 export async function updateProduct(id, data) {
-  return request(`${API_URL}/${id}`, {
-    method: 'PUT',
-    body: prepareProduct(data),
+  const formData = prepareProduct(data);
+
+  const response = await api.put(`/products/${id}`, formData, {
+    headers: {
+      'Content-Type': undefined
+    }
   });
+
+  return response.data;
 }
 
 // Realiza la baja lógica del producto.
 export async function deleteProduct(id) {
-  return request(`${API_URL}/${id}`, {
-    method: 'DELETE',
-  });
+  const response = await api.delete(`/products/${id}`);
+  return response.data;
 }
 
-// Compatibilidad temporal con los servicios de categorías y proveedores.
+// Compatibilidad temporal con otros servicios.
 export const getProductsRaw = () => [];
 
-// Descuento temporal de stock mediante el endpoint PUT.
+// Descuento de stock mediante el endpoint PUT.
 export async function decreaseStock(id, quantity) {
   const qty = Number(quantity);
 
@@ -156,7 +139,7 @@ export async function decreaseStock(id, quantity) {
 
   await updateProduct(id, {
     ...product,
-    stock: product.stock - qty,
+    stock: product.stock - qty
   });
 
   return product.stock - qty;
