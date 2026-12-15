@@ -41,6 +41,9 @@ const validateProductFields = ({ name, description, price, stock, min_stock, cat
   ) {
     return 'La categoría y el proveedor deben ser válidos';
   }
+  if (typeof image !== 'string') {
+    return 'La imagen debe ser una cadena de texto';
+  }
   if (image.length > 255) {
     return 'La imagen no puede superar los 255 caracteres';
   }
@@ -107,9 +110,14 @@ exports.getProductById = async (req, res) => {
 
 exports.createProduct = async (req, res) => {
   const fields = getProductFields(req);
-  const image = req.file
-    ? `/uploads/products/${req.file.filename}`
-    : (req.body.image?.trim() || 'coca-cola.jpg');
+  if (!req.file) {
+    return res.status(400).json({
+      success: false,
+      message: 'Debe cargar una imagen'
+    });
+  }
+
+  const image = `/uploads/products/${req.file.filename}`;
   const validationError = validateProductFields({ ...fields, image });
   if (validationError) {
     return res.status(400).json({
