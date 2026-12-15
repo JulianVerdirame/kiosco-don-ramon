@@ -1,6 +1,10 @@
-
+import api from './apiClient';
 const API_URL = 'http://localhost:3000/api/categories';
+const API_URL_AXIOS = '/categories';
 
+
+// **************************************************************
+// ¡¡¡ CODIGO OBSOLETO A ELIMINAR Y REEMPLAZAR POR requestAxios !!!
 async function request(url, options = {}) {
   const response = await fetch(url, {
     ...options,
@@ -20,11 +24,24 @@ async function request(url, options = {}) {
 
   return result;
 }
+//**************************************************************
+
+// -----> NUEVA FUNCION PARA PETICIONES A LA API <-----
+async function requestAxios(url) {
+  try {
+    const response = await api.get(url);
+    return response;
+  } catch (error) {
+    throw new Error(
+      error.response?.data?.message || 'Ocurrió un error al comunicarse con el servidor'
+    );
+  }
+}
 
 // Obtener todas las categorías
 export async function getCategories() {
-  const result = await request(API_URL);
-  return result.data;
+  const result = await requestAxios(API_URL_AXIOS); // SE REEMPLAZO request POR requestAxios
+  return result.data.data; // SE AGREGA UN .data MAS NECESARIO PARA PODER ACCEDER A LA DATA QUE CONTIENE LA RESPUESTA DE AXIOS
 }
 
 // Obtener una categoría por su ID

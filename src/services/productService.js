@@ -1,5 +1,6 @@
-
+import api from './apiClient';
 const API_URL = 'http://localhost:3000/api/products';
+const API_URL_AXIOS = '/products';
 
 // Convierte el formato que devuelve MySQL al formato que utiliza React.
 function mapProduct(product) {
@@ -19,6 +20,8 @@ function mapProduct(product) {
   };
 }
 
+// **************************************************************
+// ¡¡¡ CODIGO OBSOLETO A ELIMINAR Y REEMPLAZAR POR requestAxios !!!
 // Centraliza las peticiones y el manejo de errores de la API.
 async function request(url, options = {}) {
   const isFormData = options.body instanceof FormData;
@@ -42,10 +45,23 @@ async function request(url, options = {}) {
 
   return result;
 }
+// **************************************************************
+
+// -----> NUEVA FUNCION PARA PETICIONES A LA API <-----
+async function requestAxios(url) {
+  try {
+    const response = await api.get(url);
+    return response;
+  } catch (error) {
+    throw new Error(
+      error.response?.data?.message || 'Ocurrió un error al comunicarse con el servidor'
+    );
+  }
+}
 
 // Devuelve los productos activos y aplica los filtros en React.
 export async function getProducts(filters = {}) {
-  const result = await request(API_URL);
+  const result = await requestAxios(API_URL_AXIOS); // SE REEMPLAZO request POR requestAxios
 
   const {
     search = '',
@@ -56,7 +72,7 @@ export async function getProducts(filters = {}) {
 
   const query = search.trim().toLowerCase();
 
-  return result.data
+  return result.data.data // SE AGREGA UN .data MAS NECESARIO PARA PODER ACCEDER A LA DATA QUE CONTIENE LA RESPUESTA DE AXIOS
     .map(mapProduct)
     .filter((product) => product.active)
     .filter((product) => !query || product.name.toLowerCase().includes(query))
