@@ -25,7 +25,7 @@ exports.login = async (req, res) => {
     }
 
     const token = jwt.sign(user, process.env.JWT_SECRET, { expiresIn: '1h' });
-    res.json({ success: true, message: 'Login exitoso', token });
+    res.json({ success: true, message: 'Login exitoso', token, user });
   } 
   catch (error) {
     res.status(500).json({ success: false, message: 'Error al iniciar sesión', error: error.message });
