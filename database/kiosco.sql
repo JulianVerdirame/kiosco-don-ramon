@@ -65,13 +65,13 @@ CREATE TABLE sale_items (
     CONSTRAINT fk_items_product FOREIGN KEY (product_id) REFERENCES products(id)
 );
 
--- Datos iniciales
-INSERT INTO users (id, username, password, name, role, active) VALUES
-(1, 'admin', '1234', 'Administrador', 'admin', TRUE),
-(2, 'user1', '1234', 'Usuario 1', 'empleado', TRUE),
-(3, 'user2', '1234', 'Usuario 2', 'empleado', FALSE),
-(4, 'user3', '1234', 'Usuario 3', 'empleado', TRUE);
 
+-- *** IMPORTANTE ANTES DE EJECUTAR LOS INSERT ***
+-- ES NECESARIO CREAR 1 ADMIN Y 2 USUARIOS
+-- LUEGO VERIFICAR QUE CON QUE IDs SE GENERARON Y REEMPLAZARLOS EN EL INSERT DE SALES (Segundo parametro)
+-- ***********************************************
+
+-- Datos iniciales
 INSERT INTO categories (id, name, description) VALUES
 (1, 'Bebidas', 'Productos líquidos y refrescantes'),
 (2, 'Cervezas', 'Bebidas derivadas del alcohol'),

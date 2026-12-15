@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Alert, Badge, Button, Card, Modal as BootstrapModal, Table } from 'react-bootstrap';
 import { Users } from 'lucide-react';
 import UserForm from './UserForm';
@@ -12,30 +12,58 @@ import {
 import Modal from '../../components/common/InventoryModal';
 
 export const UserList = () => {
-  const [users, setUsers] = useState(getUsers);
+  const [users, setUsers] = useState([]);
   const [editing, setEditing] = useState(null);
   const [toDelete, setToDelete] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  const refresh = () => setUsers(getUsers());
+  useEffect(() => {
+    getUsers()
+      .then(setUsers)
+      .catch((requestError) => {
+        setNotice({ variant: 'danger', text: requestError.message });
+      })
+      .finally(() => setLoading(false));
+  }, []);
 
-  const handleSave = (values) => {
-    if (editing === 'new') createUser(values);
-    else updateUser(editing.id, values);
-    refresh();
-    setEditing(null);
-    setNotice({ variant: 'success', text: 'Usuario guardado correctamente' });
+  const refresh = async () => {
+    const result = await getUsers();
+    setUsers(result);
   };
 
-  const handleDelete = () => {
+  const handleSave = async (values) => {
+    setLoading(true);
     try {
-      deleteUser(toDelete.id);
-      refresh();
-      setNotice({ variant: 'success', text: 'Usuario desactivado correctamente' });
-    } catch (err) {
-      setNotice({ variant: 'danger', text: err.message });
+      if (editing === 'new') await createUser(values);
+      else await updateUser(editing.id, values);
+      await refresh();
+      setEditing(null);
+      setNotice({ variant: 'success', text: 'Usuario guardado correctamente' });
+    } 
+    catch (requestError) {
+      setNotice({ variant: 'danger', text: requestError.message });
+      throw requestError;
+    } 
+    finally {
+      setLoading(false);
     }
-    setToDelete(null);
+  };
+
+  const handleDelete = async () => {
+    setLoading(true);
+    try {
+      await deleteUser(toDelete.id);
+      await refresh();
+      setNotice({ variant: 'success', text: 'Usuario desactivado correctamente' });
+    } 
+    catch (requestError) {
+      setNotice({ variant: 'danger', text: requestError.message });
+    } 
+    finally {
+      setLoading(false);
+      setToDelete(null);
+    }
   };
 
   return (
@@ -58,7 +86,6 @@ export const UserList = () => {
           {notice.text}
         </Alert>
       )}
-
       <Card className="border-0 shadow-sm rounded-4 overflow-hidden">
         <Card.Body className="p-0">
             <Table hover responsive className="align-middle mb-0">
@@ -113,7 +140,7 @@ export const UserList = () => {
                 {!users.length && (
                   <tr>
                     <td colSpan={5} className="text-center text-muted py-5">
-                      No hay usuarios cargados
+                      {loading ? 'Cargando usuarios...' : 'No hay usuarios cargados'}
                     </td>
                   </tr>
                 )}
@@ -128,6 +155,7 @@ export const UserList = () => {
             initial={editing === 'new' ? undefined : editing}
             onSubmit={handleSave}
             onCancel={() => setEditing(null)}
+            submitting={loading}
           />
         </Modal>
       )}
@@ -147,8 +175,8 @@ export const UserList = () => {
           <Button variant="secondary" onClick={() => setToDelete(null)}>
             No
           </Button>
-          <Button variant="danger" onClick={handleDelete}>
-            Sí
+          <Button variant="danger" onClick={handleDelete} disabled={loading}>
+            {loading ? 'Desactivando...' : 'Sí'}
           </Button>
         </BootstrapModal.Footer>
       </BootstrapModal>

@@ -1,23 +1,70 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Row, Col, Card, Button, Table, Form, Badge, Alert } from 'react-bootstrap';
-import { getProducts } from '../../services/productService';
+import api from '../../services/apiClient';
 import { saveSale } from '../../services/salesService';
 import { ShoppingCart, Search, Trash2 } from 'lucide-react';
-import { useAuth } from '../../hooks/useAuth';
 import ProductImage from '../../components/common/products/ProductImage';
 import { TitleCard } from '../../components/common/TitleCard';
 
-
 export default function PointOfSale() {
-    const { user } = useAuth();
-    const [products, setProducts] = useState(() => {
-        const loadedProducts = getProducts();
-        return loadedProducts.filter(p => p.active !== false);
-    });
-    
+    const [products, setProducts] = useState([]);
+    const [loadingProducts, setLoadingProducts] = useState(true);
+    const [submitting, setSubmitting] = useState(false);
     const [searchTerm, setSearchTerm] = useState('');
     const [cart, setCart] = useState([]);
     const [feedback, setFeedback] = useState(null);
+
+    // Consulta a tabla products vía GET /api/products usando la instancia api de Axios
+    const loadProducts = async () => {
+        setLoadingProducts(true);
+        try {
+            const response = await api.get('/products');
+            const data = response.data;
+            const list = Array.isArray(data) ? data : (data?.data || []);
+            setProducts(list.filter(p => p.active !== false));
+        } catch (error) {
+            console.error('Error al cargar productos:', error);
+            setFeedback({
+                type: 'danger',
+                text: error.message || 'No se pudieron cargar los productos desde el servidor.'
+            });
+        } finally {
+            setLoadingProducts(false);
+        }
+    };
+
+    // Carga inicial al montar el componente (resuelta dentro del efecto)
+    useEffect(() => {
+        let active = true;
+
+        const fetchInitialProducts = async () => {
+            setLoadingProducts(true);
+            try {
+                const response = await api.get('/products');
+                if (!active) return;
+                const data = response.data;
+                const list = Array.isArray(data) ? data : (data?.data || []);
+                setProducts(list.filter(p => p.active !== false));
+            } catch (error) {
+                if (!active) return;
+                console.error('Error al cargar productos:', error);
+                setFeedback({
+                    type: 'danger',
+                    text: error.message || 'No se pudieron cargar los productos desde el servidor.'
+                });
+            } finally {
+                if (active) {
+                    setLoadingProducts(false);
+                }
+            }
+        };
+
+        fetchInitialProducts();
+
+        return () => {
+            active = false;
+        };
+    }, []);
 
     const filteredProducts = products.filter(prod =>
         prod.name.toLowerCase().includes(searchTerm.toLowerCase())
@@ -31,13 +78,10 @@ export default function PointOfSale() {
             return;
         }
 
-        const existsInCart = cart.some(item => item.productId === product.id);
-        if (existsInCart) {
-            const existingItem = cart.find(item => item.productId === product.id);
-            if (existingItem && existingItem.quantity + 1 > product.stock) {
-                setFeedback({ type: 'warning', text: `No hay más stock disponible para "${product.name}" (máx. ${product.stock}).` });
-                return;
-            }
+        const existingItem = cart.find(item => item.productId === product.id);
+        if (existingItem && existingItem.quantity + 1 > product.stock) {
+            setFeedback({ type: 'warning', text: `No hay más stock disponible para "${product.name}" (máx. ${product.stock}).` });
+            return;
         }
 
         setCart(prevCart => {
@@ -53,9 +97,9 @@ export default function PointOfSale() {
             return [...prevCart, {
                 productId: product.id,
                 productName: product.name,
-                unitPrice: product.price,
+                unitPrice: Number(product.price),
                 quantity: 1,
-                subtotal: product.price,
+                subtotal: Number(product.price),
                 maxStock: product.stock
             }];
         });
@@ -68,33 +112,32 @@ export default function PointOfSale() {
 
     const total = cart.reduce((acc, item) => acc + item.subtotal, 0);
 
-    const handleConfirmSale = () => {
-        if (cart.length === 0) return;
+    // Registra venta en backend vía POST /api/sales y actualiza stock desde BD
+    const handleConfirmSale = async () => {
+        if (cart.length === 0 || submitting) return;
 
-        const saleData = {
-            employee: user?.name || user?.username, 
-            items: cart,
-            total: total
-        };
+        setSubmitting(true);
+        setFeedback(null);
 
-        const result = saveSale(saleData);
+        const result = await saveSale({ items: cart });
 
         if (result.success) {
             setFeedback({ type: 'success', text: '¡Venta confirmada con éxito y stock actualizado!' });
             setCart([]);
-            const refreshedProducts = getProducts();
-            setProducts(refreshedProducts.filter(p => p.active !== false));
+            await loadProducts();
         } else {
-            setFeedback({ type: 'danger', text: 'Hubo un error al procesar la venta.' });
+            setFeedback({ type: 'danger', text: result.error || 'Hubo un error al procesar la venta.' });
         }
+
+        setSubmitting(false);
     };
 
     return (
         <div className="container-fluid p-4 bg-light min-vh-100">
             <TitleCard
-              title="Nueva venta"
-              subtitle="Registrá una nueva venta seleccionando los productos"
-              icon={ShoppingCart}
+                title="Nueva venta"
+                subtitle="Registrá una nueva venta seleccionando los productos"
+                icon={ShoppingCart}
             />
 
             {feedback && (
@@ -104,7 +147,7 @@ export default function PointOfSale() {
             )}
 
             <Row className="g-4">
-                {/* Catalogo de productos */}
+                {/* Catálogo de productos */}
                 <Col md={8}>
                     <Card className="border-0 shadow-sm mb-3">
                         <Card.Body>
@@ -122,14 +165,18 @@ export default function PointOfSale() {
                     </Card>
 
                     <Row xs={1} md={2} lg={4} className="g-3">
-                        {filteredProducts.length === 0 ? (
+                        {loadingProducts ? (
+                            <Col xs={12}>
+                                <p className="text-center text-muted py-4">Cargando productos...</p>
+                            </Col>
+                        ) : filteredProducts.length === 0 ? (
                             <Col xs={12}>
                                 <p className="text-center text-muted py-4">No se encontraron productos.</p>
                             </Col>
                         ) : (
                             filteredProducts.map(prod => (
                                 <Col key={prod.id}>
-                                    <Card 
+                                    <Card
                                         className="h-100 border-0 shadow-sm text-center p-2"
                                         style={{ cursor: 'pointer', transition: 'all 0.2s' }}
                                         onClick={() => addToCart(prod)}
@@ -175,9 +222,9 @@ export default function PointOfSale() {
                                                 </td>
                                                 <td className="text-end fw-bold">${item.subtotal}</td>
                                                 <td className="text-end">
-                                                    <Button 
-                                                        variant="link" 
-                                                        className="text-danger p-0" 
+                                                    <Button
+                                                        variant="link"
+                                                        className="text-danger p-0"
                                                         onClick={() => removeFromCart(item.productId)}
                                                     >
                                                         <Trash2 size={16} />
@@ -199,10 +246,10 @@ export default function PointOfSale() {
                             <Button
                                 variant="success"
                                 className="w-100 py-2 fw-bold bg-success border-0"
-                                disabled={cart.length === 0}
+                                disabled={cart.length === 0 || submitting}
                                 onClick={handleConfirmSale}
                             >
-                                ✓ Confirmar Venta
+                                {submitting ? 'Confirmando...' : '✓ Confirmar Venta'}
                             </Button>
                         </Card.Body>
                     </Card>
