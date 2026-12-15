@@ -1,73 +1,24 @@
-const API_URL = 'http://localhost:3000/api';
+import api from './apiClient';
 
-function getHeaders() {
-    const token = localStorage.getItem('token');
-    const headers = { 'Content-Type': 'application/json' };
-
-    if (token) {
-        headers.Authorization = `Bearer ${token}`;
-    }
-
-    return headers;
-}
-
-async function parseJsonSafe(response) {
-    try {
-        return await response.json();
-    } catch {
-        return null;
-    }
-}
-
-function handleUnauthorized(status) {
-    if (status === 401) {
-        localStorage.removeItem('token');
-    }
-}
-
-// Consulta a tabla sales y sale_items vía GET /api/sales
 export async function getSales() {
-    const response = await fetch(`${API_URL}/sales`, {
-        headers: getHeaders()
-    });
-    const data = await parseJsonSafe(response);
-
-    if (!response.ok || !data?.success) {
-        handleUnauthorized(response.status);
-        throw new Error(data?.message || 'Error al obtener las ventas');
-    }
-
-    return data.data;
+    const response = await api.get('/sales');
+    return response.data?.data ?? [];
 }
 
-// Registra venta y descuenta stock en backend vía POST /api/sales
-export async function saveSale(saleData) {
+export async function createSale(items) {
+    const response = await api.post('/sales', { items });
+    return response.data?.data ?? response.data;
+}
+
+export async function saveSale(payload) {
     try {
-        const items = (saleData.items || []).map((item) => ({
-            productId: item.productId ?? item.id,
-            quantity: item.quantity
-        }));
-
-        const response = await fetch(`${API_URL}/sales`, {
-            method: 'POST',
-            headers: getHeaders(),
-            body: JSON.stringify({ items })
-        });
-        const data = await parseJsonSafe(response);
-
-        if (!response.ok || !data?.success) {
-            handleUnauthorized(response.status);
-            return {
-                success: false,
-                error: data?.message || 'Error al guardar la venta'
-            };
-        }
-
-        return { success: true, sale: data.data };
+        const items = Array.isArray(payload) ? payload : payload?.items;
+        const data = await createSale(items);
+        return { success: true, data };
     } catch (error) {
         return {
             success: false,
-            error: error.message || 'Error de conexión con el servidor'
+            error: error.message || 'Hubo un error al procesar la venta.'
         };
     }
 }

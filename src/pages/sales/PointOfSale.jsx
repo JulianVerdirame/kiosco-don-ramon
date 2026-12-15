@@ -1,23 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Row, Col, Card, Button, Table, Form, Badge, Alert } from 'react-bootstrap';
+import api from '../../services/apiClient';
 import { saveSale } from '../../services/salesService';
 import { ShoppingCart, Search, Trash2 } from 'lucide-react';
 import ProductImage from '../../components/common/products/ProductImage';
 import { TitleCard } from '../../components/common/TitleCard';
-
-const API_URL = 'http://localhost:3000/api';
-
-// Integración con integrante 1: enviar token JWT cuando esté listo
-function getHeaders() {
-    const token = localStorage.getItem('token');
-    const headers = {};
-
-    if (token) {
-        headers.Authorization = `Bearer ${token}`;
-    }
-
-    return headers;
-}
 
 export default function PointOfSale() {
     const [products, setProducts] = useState([]);
@@ -27,26 +14,56 @@ export default function PointOfSale() {
     const [cart, setCart] = useState([]);
     const [feedback, setFeedback] = useState(null);
 
-    // Consulta a tabla products vía GET /api/products
+    // Consulta a tabla products vía GET /api/products usando la instancia api de Axios
     const loadProducts = async () => {
         setLoadingProducts(true);
         try {
-            const response = await fetch(`${API_URL}/products`, {
-                headers: getHeaders()
-            });
-            const data = await response.json();
-            const list = Array.isArray(data) ? data : (data.data || []);
+            const response = await api.get('/products');
+            const data = response.data;
+            const list = Array.isArray(data) ? data : (data?.data || []);
             setProducts(list.filter(p => p.active !== false));
         } catch (error) {
             console.error('Error al cargar productos:', error);
-            setFeedback({ type: 'danger', text: 'No se pudieron cargar los productos desde el servidor.' });
+            setFeedback({
+                type: 'danger',
+                text: error.message || 'No se pudieron cargar los productos desde el servidor.'
+            });
         } finally {
             setLoadingProducts(false);
         }
     };
 
+    // Carga inicial al montar el componente (resuelta dentro del efecto)
     useEffect(() => {
-        loadProducts();
+        let active = true;
+
+        const fetchInitialProducts = async () => {
+            setLoadingProducts(true);
+            try {
+                const response = await api.get('/products');
+                if (!active) return;
+                const data = response.data;
+                const list = Array.isArray(data) ? data : (data?.data || []);
+                setProducts(list.filter(p => p.active !== false));
+            } catch (error) {
+                if (!active) return;
+                console.error('Error al cargar productos:', error);
+                setFeedback({
+                    type: 'danger',
+                    text: error.message || 'No se pudieron cargar los productos desde el servidor.'
+                });
+            } finally {
+                if (active) {
+                    setLoadingProducts(false);
+                }
+            }
+        };
+
+        fetchInitialProducts();
+
+        return () => {
+            active = false;
+        };
     }, []);
 
     const filteredProducts = products.filter(prod =>
