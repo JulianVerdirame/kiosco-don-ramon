@@ -24,65 +24,66 @@ export default function CategoryList() {
   const [notice, setNotice] = useState(null);
 
   useEffect(() => {
-  loadCategories();
-}, []);
+    loadCategories();
+  }, []);
 
-const loadCategories = async () => {
-  try {
-    const data = await getCategories();
-    setCategories(data);
+  const loadCategories = async () => {
+    try {
+      const data = await getCategories();
+      setCategories(data);
 
-    const counts = await Promise.all(
-      data.map(async category => [
-        category.id,
-        await countProductsByCategory(category.id)
-      ])
-    );
+      const counts = await Promise.all(
+        data.map(async category => [
+          category.id,
+          await countProductsByCategory(category.id)
+        ])
+      );
 
-    setProductCounts(Object.fromEntries(counts));
-  } catch (error) {
-    setNotice({ tone: 'danger', text: error.message });
-  }
-};
-const refresh = () => loadCategories();
+      setProductCounts(Object.fromEntries(counts));
+    } catch (error) {
+      setNotice({ tone: 'danger', text: error.message });
+    }
+  };
+
+  const refresh = () => loadCategories();
 
   const handleSave = async (values) => {
-  try {
-    if (editing === 'new') {
-      await createCategory(values);
-    } else {
-      await updateCategory(editing.id, values);
-    }
+    try {
+      if (editing === 'new') {
+        await createCategory(values);
+      } else {
+        await updateCategory(editing.id, values);
+      }
 
-    await refresh();
-    setEditing(null);
-    setNotice({ tone: 'ok', text: 'Categoría guardada correctamente' });
-  } catch (error) {
-    setNotice({ tone: 'danger', text: error.message });
-  }
-};
+      await refresh();
+      setEditing(null);
+      setNotice({ tone: 'ok', text: 'Categoría guardada correctamente' });
+    } catch (error) {
+      setNotice({ tone: 'danger', text: error.message });
+    }
+  };
 
   const handleDelete = async () => {
-  try {
-    await deleteCategory(toDelete.id);
-    await refresh();
-    setNotice({ tone: 'ok', text: 'Categoría eliminada' });
-  } catch (error) {
-    setNotice({ tone: 'danger', text: error.message });
-  }
+    try {
+      await deleteCategory(toDelete.id);
+      await refresh();
+      setNotice({ tone: 'ok', text: 'Categoría eliminada' });
+    } catch (error) {
+      setNotice({ tone: 'danger', text: error.message });
+    }
 
-  setToDelete(null);
-};
+    setToDelete(null);
+  };
 
   return (
     <section className="category-list">
-      
-      <TitleCard 
-        title="Categorías" 
-        subtitle="Organizá los productos para encontrarlos más rápido" 
-        icon={Tag} 
-        textButton="+ Nueva categoría" 
-        funcButton={() => setEditing('new')} 
+
+      <TitleCard
+        title="Categorías"
+        subtitle="Organizá los productos para encontrarlos más rápido"
+        icon={Tag}
+        textButton="+ Nueva categoría"
+        funcButton={() => setEditing('new')}
       />
 
       {notice && (

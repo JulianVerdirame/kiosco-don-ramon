@@ -1,9 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getCategories } from '../../services/categoryService';
 import { getProviders } from '../../services/providerService';
 import '../../styles/inventory/inventory.css';
 import '../../styles/inventory/productForm.css';
-import ProductImage from '../../components/common/products/ProductImage';
 
 
 const EMPTY = {
@@ -18,22 +17,61 @@ const EMPTY = {
 };
 
 export default function ProductForm({ initial, onSubmit, onCancel }) {
-  const [categories] = useState(getCategories);
-  const [providers] = useState(getProviders);
+  const [categories, setCategories] = useState([]);
+  const [providers, setProviders] = useState([]);
+  const [imageFile, setImageFile] = useState(null);
   const [values, setValues] = useState({
     ...EMPTY,
-    categoryId: categories[0]?.id ?? '',
-    providerId: providers[0]?.id ?? '',
     ...initial,
   });
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadOptions() {
+      try {
+        const categoriesData = await getCategories();
+        if (!cancelled) {
+          setCategories(categoriesData);
+          if (!initial) {
+            setValues((current) => ({
+              ...current,
+              categoryId: categoriesData[0]?.id ?? '',
+            }));
+          }
+        }
+
+        const providersData = await getProviders();
+        if (!cancelled) {
+          setProviders(providersData);
+          if (!initial) {
+            setValues((current) => ({
+              ...current,
+              providerId: providersData[0]?.id ?? '',
+            }));
+          }
+        }
+      } catch (loadError) {
+        if (!cancelled) {
+          setError(loadError.message);
+        }
+      }
+    }
+
+    loadOptions();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initial]);
+
   const set = (field) => (e) => setValues((v) => ({ ...v, [field]: e.target.value }));
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     try {
-      onSubmit(values);
+      await onSubmit({ ...values, imageFile });
     } catch (err) {
       setError(err.message);
     }
@@ -95,6 +133,17 @@ export default function ProductForm({ initial, onSubmit, onCancel }) {
           step="1"
           value={values.minStock}
           onChange={set('minStock')}
+        />
+      </label>
+
+      <label className="inventory-field product-form__field--full">
+        <span className="inventory-field__label">Imagen</span>
+        <input
+          className="inventory-field__control"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={(e) => setImageFile(e.target.files?.[0] ?? null)}
+          required={!initial}
         />
       </label>
 
